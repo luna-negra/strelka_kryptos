@@ -1,0 +1,38 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments (venv / uv)
+venv/
+.venv/
+env/
+.env/
+ENV/
+
+# Environment variables & secrets
+.env
+.env.*
+!.env.example
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# Strelka runtime artifacts
+/strelka/
+*.log
+*.db
+*.sqlite
+*.sqlite3
+
+# Testing & caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.nicegui/
+
+# OS files
+.DS_Store
+Thumbs.db

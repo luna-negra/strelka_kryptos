@@ -1,0 +1,1 @@
+# Strelka Pydantic schemas package

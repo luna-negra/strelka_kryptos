@@ -1,0 +1,41 @@
+# import modules
+from strelka.authentications import (
+    AccountRecoveryConfirmRequest,
+    AccountRecoveryRequest,
+    ActionStatusResponse,
+    AuthUserResponse,
+    ChangePasswordRequest,
+    EmailVerificationRequest,
+    PasswordResetConfirmRequest,
+    PasswordResetRequest,
+    ResendVerificationRequest,
+    SessionSigninResponse,
+    SigninRequestWithEmail,
+    SigninRequestWithUsername,
+    SignupRequestWithEmail,
+    SignupRequestWithUsername,
+    SignupResponse,
+    TokenResponse,
+    VerificationActionResponse,
+)
+
+# Customize or subclass these schemas when your project requires custom sign-in/response fields.
+__all__ = [
+    "AccountRecoveryConfirmRequest",
+    "AccountRecoveryRequest",
+    "ActionStatusResponse",
+    "AuthUserResponse",
+    "ChangePasswordRequest",
+    "EmailVerificationRequest",
+    "PasswordResetConfirmRequest",
+    "PasswordResetRequest",
+    "ResendVerificationRequest",
+    "SessionSigninResponse",
+    "SigninRequestWithEmail",
+    "SigninRequestWithUsername",
+    "SignupRequestWithEmail",
+    "SignupRequestWithUsername",
+    "SignupResponse",
+    "TokenResponse",
+    "VerificationActionResponse",
+]
