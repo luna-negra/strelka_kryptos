@@ -36,3 +36,13 @@ ENV/
 # OS files
 .DS_Store
 Thumbs.db
+
+# AI Studio workspace template files (excluded from repo)
+node_modules/
+build/
+dist/
+coverage/
+bun.lock
+index.html
+metadata.json
+package.json
