@@ -46,3 +46,8 @@ bun.lock
 index.html
 metadata.json
 package.json
+src/index.css
+src/main.tsx
+tsconfig.json
+src/App.tsx
+vite.config.ts
