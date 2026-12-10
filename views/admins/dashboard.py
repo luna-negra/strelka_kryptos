@@ -12,8 +12,11 @@ from . import (
     KpiCardItem,
     admin_layout,
     admin_page,
+    loading_scope,
     notify_error,
+    render_card_skeleton,
     render_kpi_cards,
+    render_kpi_skeleton,
     t,
     ui,
 )
@@ -46,6 +49,7 @@ async def admin_dashboard_page(request: Request):
         "auto_block_window_hours": 24,
         "security_summary": None,
         "refreshing_system": False,
+        "initial_loaded": False,
     }
 
     with admin_layout(title=t("dashboard.admin_title", request=request), request=request):
@@ -100,6 +104,32 @@ async def admin_dashboard_page(request: Request):
                 ui.label(t("dashboard.custom_placeholder_desc", request=request)).classes(
                     "text-xs text-slate-500 mt-1"
                 )
+
+        def render_initial_skeletons() -> None:
+            system_row.clear()
+            with system_row:
+                render_card_skeleton(
+                    lines=2,
+                    show_circle=True,
+                    card_classes="flex-1 min-w-[240px] p-5 bg-white border border-slate-200 shadow-sm",
+                )
+                render_card_skeleton(
+                    lines=2,
+                    show_circle=True,
+                    card_classes="flex-1 min-w-[240px] p-5 bg-white border border-slate-200 shadow-sm",
+                )
+                render_card_skeleton(
+                    lines=3,
+                    show_circle=False,
+                    card_classes="flex-1 min-w-[260px] p-5 bg-white border border-slate-200 shadow-sm",
+                )
+
+            security_container.clear()
+            with security_container:
+                grid_cls = "w-full grid grid-cols-1 md:grid-cols-3 gap-4 items-stretch"
+                card_cls = "w-full h-full p-5 bg-white border border-slate-200 shadow-sm"
+                render_kpi_skeleton(3, grid_classes=grid_cls, card_classes=card_cls)
+                render_kpi_skeleton(3, grid_classes=grid_cls, card_classes=card_cls)
 
         def render_system_row(sys_metrics, databases) -> None:
             system_row.clear()
@@ -236,7 +266,8 @@ async def admin_dashboard_page(request: Request):
                 await refresh_security_only()
                 return
             try:
-                audit_metrics = await get_audit_anomaly_metrics(window_hours=new_hours)
+                with loading_scope(getattr(e, "sender", None)):
+                    audit_metrics = await get_audit_anomaly_metrics(window_hours=new_hours)
             except ServiceError as exc:
                 notify_error(exc, request=request)
                 return
@@ -264,7 +295,8 @@ async def admin_dashboard_page(request: Request):
                 await refresh_security_only()
                 return
             try:
-                ac_metrics = await get_access_control_dashboard_metrics(window_hours=new_hours)
+                with loading_scope(getattr(e, "sender", None)):
+                    ac_metrics = await get_access_control_dashboard_metrics(window_hours=new_hours)
             except ServiceError as exc:
                 notify_error(exc, request=request)
                 return
@@ -489,17 +521,25 @@ async def admin_dashboard_page(request: Request):
 
         async def load_overview() -> None:
             try:
-                overview = await get_admin_dashboard_overview(
-                    window_hours=state["anomaly_window_hours"],
-                    auto_block_window_hours=state["auto_block_window_hours"],
-                )
+                with loading_scope(refresh_btn):
+                    overview = await get_admin_dashboard_overview(
+                        window_hours=state["anomaly_window_hours"],
+                        auto_block_window_hours=state["auto_block_window_hours"],
+                    )
             except ServiceError as exc:
+                if not state["initial_loaded"]:
+                    system_row.clear()
+                    security_container.clear()
                 notify_error(exc, request=request)
                 return
             except Exception as exc:
+                if not state["initial_loaded"]:
+                    system_row.clear()
+                    security_container.clear()
                 notify_error(exc, request=request)
                 return
 
+            state["initial_loaded"] = True
             render_system_row(overview.system, overview.databases)
             render_security_row(overview.security)
 
@@ -515,4 +555,5 @@ async def admin_dashboard_page(request: Request):
 
         auto_refresh_select.on_value_change(on_auto_refresh_change)
         refresh_btn.on_click(load_overview)
+        render_initial_skeletons()
         ui.timer(0.01, load_overview, once=True)

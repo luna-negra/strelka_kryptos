@@ -21,9 +21,11 @@ from . import (
     build_table_columns,
     confirm_dialog,
     get_request_user,
+    loading_scope,
     notify_error,
     notify_success,
     render_kpi_cards,
+    render_kpi_skeleton,
     t,
     ui,
 )
@@ -37,6 +39,7 @@ async def admin_roles_page(request: Request):
     state: dict = {
         "search": "",
         "roles_by_id": {},
+        "initial_loaded": False,
     }
 
     with admin_layout(title=t("admin_roles.title", request=request), request=request):
@@ -48,6 +51,7 @@ async def admin_roles_page(request: Request):
             ).props("color=primary no-caps")
 
         kpi_row = ui.row().classes("w-full gap-4 flex-wrap")
+        render_kpi_skeleton(3, show_subtitle=False, container=kpi_row)
 
         with ui.card().classes("w-full p-4 bg-white border border-slate-200 shadow-sm"):
             with ui.row().classes("w-full items-center gap-3 flex-wrap"):
@@ -143,10 +147,15 @@ async def admin_roles_page(request: Request):
         async def load_roles() -> None:
             state["search"] = (search_input.value or "").strip()
             try:
-                res = await list_roles(search=state["search"] or None)
+                with loading_scope(table, search_btn):
+                    res = await list_roles(search=state["search"] or None)
             except ServiceError as exc:
+                if not state["initial_loaded"]:
+                    kpi_row.clear()
                 notify_error(exc, request=request)
                 return
+
+            state["initial_loaded"] = True
 
             state["roles_by_id"] = {item.id: item for item in res.items}
             custom_count = sum(1 for item in res.items if not item.is_system)
@@ -357,4 +366,4 @@ async def admin_roles_page(request: Request):
         table.on("delete_role", handle_delete_event)
         table.on("rowClick", handle_row_click)
 
-        await load_roles()
+        ui.timer(0.01, load_roles, once=True)

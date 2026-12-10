@@ -31,9 +31,11 @@ from . import (
     build_table_columns,
     confirm_dialog,
     get_request_user,
+    loading_scope,
     notify_error,
     notify_success,
     render_kpi_cards,
+    render_kpi_skeleton,
     t,
     ui,
 )
@@ -53,6 +55,7 @@ async def admin_users_page(request: Request, status: str = "all"):
         "limit": 20,
         "total": 0,
         "selected_id": None,
+        "initial_loaded": False,
     }
 
     with admin_layout(title=t("admin_users.title", request=request), request=request) as layout:
@@ -60,6 +63,7 @@ async def admin_users_page(request: Request, status: str = "all"):
 
         # Clickable User KPI Summary Row
         kpi_row = ui.row().classes("w-full gap-4 flex-wrap")
+        render_kpi_skeleton(3, show_subtitle=False, container=kpi_row)
 
         # Search & Filter bar
         with ui.card().classes("w-full p-4 bg-white border border-slate-200 shadow-sm"):
@@ -255,19 +259,24 @@ async def admin_users_page(request: Request, status: str = "all"):
                 is_deleted = True
 
             try:
-                res = await list_users(
-                    search=state["search"] or None,
-                    role=state["role"] or None,
-                    is_active=is_active,
-                    is_deleted=is_deleted,
-                    limit=state["limit"],
-                    offset=state["offset"],
-                )
-                kpi_res = await get_user_kpis()
-                roles_res = await list_roles()
+                with loading_scope(table, search_btn):
+                    res = await list_users(
+                        search=state["search"] or None,
+                        role=state["role"] or None,
+                        is_active=is_active,
+                        is_deleted=is_deleted,
+                        limit=state["limit"],
+                        offset=state["offset"],
+                    )
+                    kpi_res = await get_user_kpis()
+                    roles_res = await list_roles()
             except ServiceError as exc:
+                if not state["initial_loaded"]:
+                    kpi_row.clear()
                 notify_error(exc, request=request)
                 return
+
+            state["initial_loaded"] = True
 
             new_role_options = {"": t("admin_users.role_all", request=request)}
             for role_item in roles_res.items:
@@ -627,4 +636,4 @@ async def admin_users_page(request: Request, status: str = "all"):
         prev_btn.on_click(handle_prev)
         next_btn.on_click(handle_next)
 
-        await load_users()
+        ui.timer(0.01, load_users, once=True)

@@ -19,9 +19,11 @@ from . import (
     build_table_columns,
     confirm_dialog,
     get_request_user,
+    loading_scope,
     notify_error,
     notify_success,
     render_kpi_cards,
+    render_kpi_skeleton,
     t,
     ui,
 )
@@ -36,6 +38,7 @@ async def admin_permissions_page(request: Request):
         "search": "",
         "status_filter": "all",
         "perms_by_id": {},
+        "initial_loaded": False,
     }
 
     with admin_layout(title=t("admin_permissions.title", request=request), request=request):
@@ -52,6 +55,7 @@ async def admin_permissions_page(request: Request):
                 ui.label(t("admin_permissions.info_banner", request=request)).classes("text-xs text-blue-900")
 
         kpi_row = ui.row().classes("w-full gap-4 flex-wrap")
+        render_kpi_skeleton(3, show_subtitle=False, container=kpi_row)
 
         with ui.card().classes("w-full p-4 bg-white border border-slate-200 shadow-sm"):
             with ui.row().classes("w-full items-center gap-3 flex-wrap"):
@@ -169,15 +173,20 @@ async def admin_permissions_page(request: Request):
                 in_code_only = False
 
             try:
-                all_res = await list_permissions()
-                filtered_res = (
-                    all_res
-                    if not state["search"] and in_code_only is None
-                    else await list_permissions(search=state["search"] or None, in_code_only=in_code_only)
-                )
+                with loading_scope(table, search_btn):
+                    all_res = await list_permissions()
+                    filtered_res = (
+                        all_res
+                        if not state["search"] and in_code_only is None
+                        else await list_permissions(search=state["search"] or None, in_code_only=in_code_only)
+                    )
             except ServiceError as exc:
+                if not state["initial_loaded"]:
+                    kpi_row.clear()
                 notify_error(exc, request=request)
                 return
+
+            state["initial_loaded"] = True
 
             in_code_count = sum(1 for item in all_res.items if item.is_in_code)
             unused_count = sum(1 for item in all_res.items if not item.is_in_code and not item.is_system)
@@ -333,7 +342,8 @@ async def admin_permissions_page(request: Request):
 
         async def handle_sync() -> None:
             try:
-                res = await sync_rbac_defaults_and_permissions(admin_id=admin_id)
+                with loading_scope(sync_btn):
+                    res = await sync_rbac_defaults_and_permissions(admin_id=admin_id)
             except ServiceError as exc:
                 notify_error(exc, request=request)
                 return
@@ -372,4 +382,4 @@ async def admin_permissions_page(request: Request):
         table.on("delete_perm", handle_delete_event)
         table.on("rowClick", handle_row_click)
 
-        await load_permissions()
+        ui.timer(0.01, load_permissions, once=True)
