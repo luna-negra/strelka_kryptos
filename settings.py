@@ -130,16 +130,26 @@ DATABASES: dict = {
 #   Base URL and path for reset links in emails. Set APP_BASE_URL in production behind reverse proxies/Docker.
 # - account_recovery_prefix / account_recovery_ttl / account_recovery_resend_cooldown / account_recovery_path / account_recovery_url / reveal_account_status_on_recovery:
 #   Redis one-time self-service soft-delete recovery token and link settings.
+APP_KEY: str = "kryptos"
 AUTH: dict = {
     "require_email_verification": True,
     "session_cookie_https_only": False,
     "app_base_url": os.getenv("APP_BASE_URL") or None,
+    "token_prefix": f"{APP_KEY}:auth:token:",
+    "session_prefix": f"{APP_KEY}:auth:session:",
+    "ticket_prefix": f"{APP_KEY}:auth:ticket:",
+    "verification_prefix": f"{APP_KEY}:auth:verify:",
+    "password_reset_prefix": f"{APP_KEY}:auth:reset:",
+    "account_recovery_prefix": f"{APP_KEY}:auth:recover:",
     # "cache_alias": "cache",
     # "token_ttl": 3600,
     # "session_ttl": 86400,
     # "session_cookie_name": "strelka_session",
     # "session_cookie_same_site": "lax",
     # "reveal_account_status_on_recovery": True,
+}
+ACCESS_CONTROL: dict = {
+    "key_prefix": f"{APP_KEY}:sec:",
 }
 
 # [ PASSWORD_POLICIES ]
