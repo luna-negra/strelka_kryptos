@@ -123,7 +123,7 @@ RDBMS 믹스인	strelka.databases.models.rdbms.commons	IdxULIDMixin, IdxIntegerM
 MongoDB 모델	strelka.databases.models.mongo	MongoBase, Document, Indexed, Field, Annotated, PydanticObjectId
 인증/RBAC	strelka.authentications	get_current_user, require_authenticated, require_role, require_admin, require_permission, register_permission, is_email_verification_required, hash_password, verify_password, validate_password_policy
 도메인 예외	strelka.exceptions	ServiceError, BadRequestError, UnauthorizedError, ForbiddenError, NotFoundError, ConflictError, TooManyRequestsError, ServiceUnavailableError
-NiceGUI 코어	strelka.views	strelka_page, service_layout, admin_layout, sidebar_layout, render_kpi_cards, KpiCardItem, build_table_columns, confirm_dialog, extract_error_message, notify_success, notify_error, notify_warning, notify_info, get_request_user, user_has_role, user_has_permission, static_url
+NiceGUI 코어	strelka.views	strelka_page, service_layout, admin_layout, sidebar_layout, render_kpi_cards, KpiCardItem, render_kpi_skeleton, render_card_skeleton, render_table_skeleton, render_loading_spinner, loading_scope, set_loading, build_table_columns, confirm_dialog, extract_error_message, notify_success, notify_error, notify_warning, notify_info, get_request_user, user_has_role, user_has_permission, static_url
 태스크	strelka.tasks	background_task, scheduled_task, enqueue_task, register_interval_task, get_task_manager
 다국어	strelka.i18n	t, get_current_locale, get_supported_locales, reload_translations
 메일	strelka.mails	send_mail, MailAttachment, InlineImage
@@ -303,9 +303,11 @@ Files 스타터	/files	업로드·다운로드·Range 스트리밍·썸네일·�
 문서 / 내부	/docs, /admins/docs, /_strelka/*	Service/Admin Swagger & OpenAPI JSON, 세션/언어 브리지	AI_API_CONTEXT.md 참고
 5.5 NiceGUI 뷰 및 메뉴 (views/services/, views/admins/)
 
-    스캐폴딩된 views/services/__init__.py가 service_page, service_layout, service_dashboard_layout, ui, t, notify_success, notify_warning, notify_error, extract_error_message 등을 재노출합니다(service_dashboard_layout은 SERVICE_MENU_ITEMS가 연결된 sidebar_layout 래퍼).
+    스캐폴딩된 views/services/__init__.py가 service_page, service_layout, service_dashboard_layout, ui, t, notify_success, notify_warning, notify_error, extract_error_message 및 로딩/스켈레톤 헬퍼(render_kpi_skeleton, render_card_skeleton, render_table_skeleton, render_loading_spinner, loading_scope, set_loading)를 재노출합니다(service_dashboard_layout은 SERVICE_MENU_ITEMS가 연결된 sidebar_layout 래퍼).
 
-    스캐폴딩된 views/admins/__init__.py가 admin_page, 프로젝트 로컬 admin_layout(ADMIN_MENU_ITEMS 자동 주입), KpiCardItem, render_kpi_cards, ui, t 등을 재노출합니다(@admin_page("/orders", ...) -> 실제 URL /admins/orders, 기본 roles=("admin",)).
+    스캐폴딩된 views/admins/__init__.py가 admin_page, 프로젝트 로컬 admin_layout(ADMIN_MENU_ITEMS 자동 주입), KpiCardItem, render_kpi_cards, render_kpi_skeleton, render_card_skeleton, render_table_skeleton, render_loading_spinner, loading_scope, set_loading, ui, t 등을 재노출합니다(@admin_page("/orders", ...) -> 실제 URL /admins/orders, 기본 roles=("admin",)).
+
+    비동기 로딩 UX (Skeleton & Spinner): 대시보드·차트·KPI·목록 페이지 작성 시 레이아웃 진입 전 await로 화면을 블로킹하지 말고, 먼저 render_kpi_skeleton() / render_card_skeleton(height_class="h-64") 등으로 플레이스홀더를 그린 뒤 ui.timer(0.01, load_fn, once=True)로 비동기 조회하세요. 조회/저장/새로고침 시에는 with loading_scope(refresh_btn, table):로 버튼·테이블·셀렉트에 Quasar 로딩 스피너를 표시할 수 있습니다.
 
     --with-files는 백엔드/API(models/files.py, schemas/files.py, services/files.py, routers/services/files.py)만 생성하므로, 파일 업로드 웹 UI 작성 시 ui.upload에 on_rejected 콜백과 except ServiceError(FILE_TOO_LARGE 등 -> notify_warning) 처리를 함께 연결해 브라우저 차단/용량 초과를 사용자에게 안내하세요.
 
