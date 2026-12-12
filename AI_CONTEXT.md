@@ -40,7 +40,7 @@ Text
 │   ├── services/              # 서비스 페이지 & menus.py (SERVICE_MENU_ITEMS)
 │   └── admins/                # 관리자 페이지 & menus.py (ADMIN_MENU_ITEMS)
 ├── tasks/                     # @background_task / @scheduled_task (*.py 자동 임포트)
-├── locales/                   # ko.json, en.json (코어 다국어 팩과 deep-merge)
+├── locales/                   # ko.json, en.json, ja.json (코어 다국어 팩과 deep-merge)
 ├── migrations/                # Alembic 마이그레이션 (strelka db makemigrations 시 자동 생성)
 ├── static/                    # 공개 정적 파일 (/static 마운트, 폴더 존재 시 활성화)
 └── strelka/                   # 런타임 산출물 (PID, 로그, 업로드 파일, 로컬 백업) -> Git 제외
@@ -99,7 +99,7 @@ strelka status
 strelka config list [key] [--depth N] [--no-defaults]
 strelka config get [key] [--no-defaults] [--show-secrets]
 strelka check [--skip-db] [--detail]
-strelka create_admin [--email EMAIL] [--password PW] [--nickname NAME] [--firstname NAME] [--lastname NAME] [--birthdate YYYY-MM-DD]
+strelka create_admin [--email EMAIL] [--password PW] [--nickname NAME]  # Users 모델 필수 컬럼(BirthDateMixin 등 추가 시 포함) 동적 탐지
 strelka guide [--output-dir DIR] [--only {all,context,api}] [--force]
 strelka version
 
@@ -119,9 +119,9 @@ AI는 아래 실제 패키지 경로만 사용해야 합니다. (구버전/내�
 설정/API	strelka	settings, ImproperlyConfigured, get_api_base_prefix, get_api_docs_urls
 DB 커넥터	strelka.databases	DBConnectionManager, get_db_conn, check_db_health, reconnect_db_conn
 RDBMS 모델	strelka.databases.models.rdbms	SQLAlchemyBase, Mapped, mapped_column, String, Integer, Boolean, DateTime, Text, datetime
-RDBMS 믹스인	strelka.databases.models.rdbms.commons	IdxULIDMixin, IdxIntegerMixin, IdxUUIDMixin, CreatedAtMixin, UpdatedAtMixin, IsActiveMixin, IsDeletedMixin, IsPublicMixin
-MongoDB 모델	strelka.databases.models.mongo	MongoBase, Document, Indexed, Field, Annotated, PydanticObjectId
-인증/RBAC	strelka.authentications	get_current_user, require_authenticated, require_role, require_admin, require_permission, register_permission, is_email_verification_required, hash_password, verify_password, validate_password_policy
+RDBMS 믹스인	strelka.databases.models.rdbms.commons / .users	IdxULIDMixin, IdxIntegerMixin, IdxUUIDMixin, CreatedAtMixin, UpdatedAtMixin, IsActiveMixin, IsDeletedMixin, IsPublicMixin, TwoFactorMixin (선택 믹스인: FirstNameMixin, LastNameMixin, BirthDateMixin)
+MongoDB 모델	strelka.databases.models.mongo / .users	MongoBase, Document, Indexed, Field, Annotated, PydanticObjectId, TwoFactorMixin (선택: FirstNameMixin, LastNameMixin, BirthDateMixin)
+인증/RBAC/2FA	strelka.authentications	get_current_user, require_authenticated, require_role, require_admin, require_permission, register_permission, is_email_verification_required, is_two_factor_enabled, should_require_two_factor, TwoFactorChallengeService, TwoFactorSetupService, TwoFactorResetService, hash_password, verify_password, validate_password_policy
 도메인 예외	strelka.exceptions	ServiceError, BadRequestError, UnauthorizedError, ForbiddenError, NotFoundError, ConflictError, TooManyRequestsError, ServiceUnavailableError
 NiceGUI 코어	strelka.views	strelka_page, service_layout, admin_layout, sidebar_layout, render_kpi_cards, KpiCardItem, render_kpi_skeleton, render_card_skeleton, render_table_skeleton, render_loading_spinner, loading_scope, set_loading, build_table_columns, confirm_dialog, extract_error_message, notify_success, notify_error, notify_warning, notify_info, get_request_user, user_has_role, user_has_permission, static_url
 태스크	strelka.tasks	background_task, scheduled_task, enqueue_task, register_interval_task, get_task_manager
@@ -297,8 +297,8 @@ async def api_admin_list_orders():
 코어 Admin	/admins/system_logs	인메모리 시스템 로그 조회/초기화	admin.system_logs.{view,manage}
 코어 Admin	/admins/access_control	IP/CIDR 차단 목록·수동 차단·자동 차단 정책	admin.access_control.{view,manage}
 코어 Admin	/admins/maintenance	시스템 CPU/메모리 및 DB 헬스체크(/healthcheck)	require_admin 보호
-Auth 스타터	/auth, /users	로그인(Bearer/세션)·가입·이메일인증·비번초기화·탈퇴복구	--with-auth / init_auth 설치 시
-Admin 스타터	/admins/users, /admins/roles, /admins/permissions	회원 관리·일괄작업·역할·권한 동기화	--with-auth / init_auth 설치 시
+Auth 스타터	/auth, /users	로그인(Bearer/세션 + 선택적 TOTP 2FA)·가입(email/password/nickname)·이메일인증·2FA 설정/이메일 해제·비번초기화·탈퇴복구	--with-auth / init_auth 설치 시 (기본 Users는 email, password, nickname + TwoFactorMixin 구성)
+Admin 스타터	/admins/users, /admins/roles, /admins/permissions	회원 관리·2FA 강제 해제·일괄작업·역할·권한 동기화	--with-auth / init_auth 설치 시
 Files 스타터	/files	업로드·다운로드·Range 스트리밍·썸네일·접근요청	--with-files 설치 시
 문서 / 내부	/docs, /admins/docs, /_strelka/*	Service/Admin Swagger & OpenAPI JSON, 세션/언어 브리지	AI_API_CONTEXT.md 참고
 5.5 NiceGUI 뷰 및 메뉴 (views/services/, views/admins/)
@@ -374,13 +374,13 @@ async def hourly_order_summary() -> str:
 # 완료 대기가 필요하면: done = await get_task_manager().wait_for_record(record.id, timeout=5.0)
 # @scheduled_task 즉시 실행: await get_task_manager().trigger_job_now("orders.daily_summary")
 
-5.7 다국어 (locales/ko.json, locales/en.json)
+5.7 다국어 (locales/ko.json, locales/en.json, locales/ja.json)
 
-    프로젝트 locales/{ko,en}.json은 strelka.i18n.defaults 위에 deep-merge 됩니다.
+    프로젝트 locales/{ko,en,ja}.json은 strelka.i18n.defaults 위에 deep-merge 됩니다.
 
     UI/메시지에서 t("orders.title", request=request, default="Orders") 형태로 호출합니다.
 
-    규칙: ko.json에 키를 추가·변경할 때 en.json에도 반드시 동일한 키 구조를 유지합니다.
+    규칙: ko.json에 키를 추가·변경할 때 en.json과 ja.json에도 반드시 동일한 키 구조를 유지합니다.
 
 5.8 Slack 비즈니스 알림 (strelka.notifications)
 Python
@@ -417,7 +417,7 @@ settings.py에 명시한 키만 strelka.conf.defaults.FRAMEWORK_DEFAULTS와 deep
 
         마이그레이션 옵션: RDBMS 커넥터의 auto_migrate (기본 True, 다중 서버 분산 배포 시 False 설정 가능)
 
-    AUTH: require_email_verification, session_cookie_https_only, app_base_url, token_ttl, session_ttl 등 (관리자 계정은 strelka create_admin으로만 생성)
+    AUTH: require_email_verification, two_factor_enabled (bool, 기본 False — True일 때만 사용자별 TOTP 2FA 설정/로그인 챌린지/메일 해제 /disable-2fa 활성화), two_factor_issuer, session_cookie_https_only, app_base_url, token_ttl, session_ttl 등 (관리자 계정은 strelka create_admin으로만 생성)
 
     ACCESS_CONTROL: Redis 기반 IP/CIDR 차단, trusted_proxies, allowlist_ips, admin_allowed_ips (/admins* 허용 IP, Admin Console에서 런타임 수정 가능), auto_block_enabled / error_threshold / block_duration_seconds
 

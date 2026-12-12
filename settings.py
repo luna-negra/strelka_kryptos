@@ -141,6 +141,7 @@ AUTH: dict = {
     "verification_prefix": f"{APP_KEY}:auth:verify:",
     "password_reset_prefix": f"{APP_KEY}:auth:reset:",
     "account_recovery_prefix": f"{APP_KEY}:auth:recover:",
+    "two_factor_enabled": True,
     # "cache_alias": "cache",
     # "token_ttl": 3600,
     # "session_ttl": 86400,
@@ -358,16 +359,16 @@ DB_BACKUP: dict = {
 
 # [ I18N ]
 # Settings for multi-language packs (core defaults merged with project locales/)
-# - default_locale: fallback locale code (e.g., "ko", "en")
+# - default_locale: fallback locale code (e.g., "ko", "en", "ja")
 # - supported_locales: locales selectable in UI language switcher
 # - locales_dir: project directory containing custom <locale>.json overrides
 # - cookie_name: browser cookie storing selected language
 # I18N: dict = {
 #     "default_locale": "ko",
-#     "supported_locales": ["ko", "en"],
+#     "supported_locales": ["ko", "en", "ja"],
 #     "locales_dir": "locales",
 #     "cookie_name": "strelka_lang",
-#     "locale_labels": {"ko": "한국어", "en": "English"},
+#     "locale_labels": {"ko": "한국어", "en": "English", "ja": "日本語"},
 # }
 
 # [ TASKS ]

@@ -64,7 +64,24 @@
     "firstname_input": "First Name",
     "lastname_input": "Last Name",
     "birthdate_label": "Birthdate (YYYY-MM-DD)",
-    "birthdate_format_error": "Please check the birthdate format (YYYY-MM-DD)."
+    "birthdate_format_error": "Please check the birthdate format (YYYY-MM-DD).",
+    "disable_2fa_link": "Disable 2FA",
+    "two_factor_title": "Two-Factor Authentication",
+    "two_factor_subtitle": "Enter the 6-digit code from your authenticator app.",
+    "two_factor_code_label": "6-digit Verification Code",
+    "two_factor_verify_btn": "Verify & Sign In",
+    "two_factor_verify_fallback_error": "Invalid or expired verification code.",
+    "two_factor_lost_device_btn": "Lost your device?",
+    "two_factor_reset_sent": "If the credentials matched an account with 2FA enabled, a disable confirmation link has been sent to your email.",
+    "disable_2fa_title": "Disable Two-Factor Authentication",
+    "disable_2fa_subtitle": "If you lost access to your authenticator app, verify your email and password to receive a 2FA disable confirmation link.",
+    "disable_2fa_request_btn": "Send 2FA Disable Email",
+    "disable_2fa_confirm_title": "Confirm 2FA Disable",
+    "disable_2fa_confirm_subtitle": "Confirming will immediately disable 2FA, wipe the existing TOTP secret,\nand sign you out from all devices.",
+    "disable_2fa_confirm_btn": "Confirm & Disable 2FA",
+    "disable_2fa_again_btn": "Request Another Email",
+    "disable_2fa_success": "Two-factor authentication has been disabled. Please sign in with your password.",
+    "two_factor_app_disabled": "Two-factor authentication (2FA) is currently disabled for this application."
   },
   "dashboard": {
     "service_title": "My Dashboard",
@@ -147,7 +164,24 @@
     "withdraw_dialog_title": "Confirm Account Withdrawal",
     "withdraw_dialog_desc": "Your account will be deactivated immediately and all sessions ended.\nEnter your current password to continue.",
     "withdraw_confirm_btn": "Confirm Withdrawal",
-    "withdraw_success_msg": "Account has been withdrawn."
+    "withdraw_success_msg": "Account has been withdrawn.",
+    "two_factor_section": "Two-Factor Authentication (2FA · TOTP)",
+    "two_factor_status_on": "Enabled",
+    "two_factor_status_off": "Disabled",
+    "two_factor_desc": "Protect your account with a 6-digit one-time code from an RFC 6238 authenticator app (Google Authenticator, 1Password, etc.).",
+    "two_factor_setup_title": "Set Up Two-Factor Authentication",
+    "two_factor_pw_prompt": "Enter your current password to continue.",
+    "two_factor_qr_instruction": "Scan the QR code below with your authenticator app or enter the manual key, then type the generated 6-digit code.",
+    "two_factor_manual_key": "Manual Setup Key (Base32)",
+    "two_factor_activate_btn": "Verify & Enable",
+    "two_factor_enabled_msg": "Two-factor authentication has been enabled.",
+    "two_factor_disable_title": "Disable Two-Factor Authentication",
+    "two_factor_disable_desc": "Disabling 2FA immediately deletes your existing secret\nand signs you out from all devices.",
+    "two_factor_disable_btn": "Disable 2FA",
+    "two_factor_disabled_msg": "Two-factor authentication has been disabled. Please sign in again.",
+    "two_factor_enabled_since": "Enabled since: {dt}",
+    "two_factor_setup_hint": "Currently protected by password only. Add an authenticator app for extra security.",
+    "two_factor_enable_btn": "Enable 2FA"
   },
   "fields": {
     "password": "Password"
@@ -198,7 +232,12 @@
     "status_activated": "Account activated.",
     "status_deactivated": "Account deactivated.",
     "deleted_msg": "User marked as deleted.",
-    "recovered_msg": "Account recovered (kept inactive)."
+    "recovered_msg": "Account recovered (kept inactive).",
+    "two_factor_on": "On",
+    "two_factor_off": "Off",
+    "force_disable_2fa": "Force Disable 2FA",
+    "force_disable_2fa_msg": "Force disable 2FA for {email} and revoke their existing secret and all active sessions?",
+    "force_disable_2fa_done": "Two-factor authentication was disabled for this user."
   },
   "admin_roles": {
     "title": "Role Management",

@@ -13,10 +13,10 @@ Strelka Framework — AI API Reference (AI_API_CONTEXT.md)
     인증 방식:
 
         Bearer Opaque Token (분리된 프런트엔드 / 외부 API 클라이언트):
-        POST /api/v1/auth/signin 으로 access_token 발급 후 요청 헤더에 Authorization: Bearer <access_token> 전달.
+        POST /api/v1/auth/signin 으로 access_token 발급 후 요청 헤더에 Authorization: Bearer <access_token> 전달. (앱 AUTH["two_factor_enabled"] = True이고 해당 사용자가 2FA를 켠 경우 TwoFactorChallengeResponse를 반환하며, POST /api/v1/auth/2fa/verify로 6자리 TOTP 코드를 검증해야 토큰 발급)
 
         Cookie Session (동일 오리진 SPA / NiceGUI):
-        POST /api/v1/auth/session/signin 호출 시 SessionMiddleware 쿠키(strelka_session, HTTP-only) 자동 설정.
+        POST /api/v1/auth/session/signin 호출 시 SessionMiddleware 쿠키(strelka_session, HTTP-only) 자동 설정. (2FA 활성 사용자는 TwoFactorChallengeResponse 수신 후 POST /api/v1/auth/session/2fa/verify 완료 시 쿠키 설정)
 
         분리된 프런트엔드 오리진 허용: settings.py에서 CORS = {"enabled": True, "allow_origins": ["https://..."], "allow_credentials": True} 설정.
 
@@ -71,18 +71,25 @@ GET	/healthcheck	require_admin	-	{result: "OK"|"DEGRADED", msg: str, system: {cp
 3. Auth / RBAC / Users 스타터 API (--with-auth 또는 strelka init_auth)
 3.1 Auth (/api/v1/auth)
 Method	Path	Auth	Request Body	Response Schema & 주요 필드
-POST	/signin	Public	{email: EmailStr, password: str}	TokenResponse: {access_token: str, token_type: "bearer", expires_in: int}
-POST	/session/signin	Public	{email: EmailStr, password: str}	SessionSigninResponse: {authenticated: true, user: {id, accessor, role, permissions}} + 쿠키 설정
+POST	/signin	Public	{email: EmailStr, password: str}	TokenResponse ({access_token, token_type: "bearer", expires_in}) 또는 TwoFactorChallengeResponse ({requires_two_factor: true, two_factor_method: "totp", challenge_token, expires_in, message})
+POST	/2fa/verify	Public	{challenge_token: str (>=16), code: str (6..12)}	TokenResponse
+POST	/session/signin	Public	{email: EmailStr, password: str}	SessionSigninResponse ({authenticated: true, user: {id, accessor, role, permissions}} + 쿠키 설정) 또는 TwoFactorChallengeResponse
+POST	/session/2fa/verify	Public	{challenge_token: str (>=16), code: str (6..12)}	SessionSigninResponse + 세션 쿠키 설정
+POST	/2fa/reset/request	Public	{challenge_token} 또는 {email: EmailStr, password: str} (인증 앱 분실 시 자격 증명 필수)	ActionStatusResponse: {success: true, message: str} (일회용 해제 링크 메일 발송, NiceGUI /disable-2fa?token=...)
+POST	/2fa/reset/confirm	Public	{token: str (>=16)}	ActionStatusResponse (2FA 해제, 시크릿 삭제, 전 세션/토큰 폐기, 알림 메일 발송)
 POST	/signout	Optional Auth	-	{signed_out: true, revoked: bool} (Bearer & 세션 쿠키 폐기)
 POST	/signout-all	require_authenticated	-	{signed_out_all: true, revoked_count: int}
 GET	/me	require_authenticated	-	AuthUserResponse: {id: str, accessor: str, role: str, permissions: str[]}
 3.2 Users Self-Service (/api/v1/users)
 Method	Path	Auth	Request Body	Response Schema & 주요 필드
-POST	/signup	Public	{email: EmailStr, password: str, firstname: str (1..32), lastname: str (1..32), nickname: str (1..32), birthdate?: date = "1970-01-01"}	201 SignupResponse: {id, accessor, is_active, verification_required, message} (항상 role="user"로 생성)
+POST	/signup	Public	{email: EmailStr, password: str, nickname: str (1..32)}	201 SignupResponse: {id, accessor, is_active, verification_required, message} (항상 role="user"로 생성)
 POST	/verify-email	Public	{email: EmailStr, code: str (4..16)}	VerificationActionResponse: {verified: bool, message: str}
 POST	/resend-verification	Public	{email: EmailStr}	VerificationActionResponse: {verified: bool, message: str}
-GET	/me	require_authenticated	-	UserProfileResponse: {id, email, firstname, lastname, nickname, birthdate, role, permissions, is_active, last_access_dt, created_at}
-PATCH	/me	require_authenticated	{firstname?, lastname?, nickname?, birthdate?}	UserProfileResponse
+GET	/me	require_authenticated	-	UserProfileResponse: {id, email, nickname, role, permissions, is_active, two_factor_enabled, two_factor_enabled_at, last_access_dt, created_at}
+PATCH	/me	require_authenticated	{nickname?}	UserProfileResponse
+POST	/2fa/setup	require_authenticated	{password: str}	TwoFactorSetupResponse: {secret, otpauth_uri, qr_data_uri, expires_in} (AUTH["two_factor_enabled"]=True 필요)
+POST	/2fa/confirm	require_authenticated	{code: str (6..12)}	UserProfileResponse (TOTP 검증 후 DB에 암호화 시크릿 저장 및 two_factor_enabled=True)
+POST	/2fa/disable	require_authenticated	{password: str, code: str (6..12)}	ActionStatusResponse (2FA 해제, 시크릿 삭제, 전 기기 세션/토큰 폐기 및 알림 메일)
 POST	/change-password	require_authenticated	{current_password: str, new_password: str}	ActionStatusResponse: {success: true, message: str} (세션 쿠키 만료)
 POST	/password-reset/request	Public	{email: EmailStr}	ActionStatusResponse
 POST	/password-reset/confirm	Public	{token: str (>=16), new_password: str}	ActionStatusResponse
@@ -99,6 +106,7 @@ PATCH	/{user_id}/permissions	JSON {role?: str, permissions?: str[]}	AdminUserRes
 PATCH	/{user_id}/status	JSON {is_active: bool, reset_failed_access: bool = true}	AdminUserResponse
 DELETE	/{user_id}	-	AdminUserResponse (Soft delete + 토큰 폐기)
 POST	/{user_id}/recover	-	AdminUserResponse (삭제 해제만 수행, is_active=False 유지)
+POST	/{user_id}/disable-2fa	-	AdminUserResponse (강제 2FA 해제, 시크릿 삭제, 전 토큰/세션 폐기 및 알림 메일)
 POST	/{user_id}/revoke-tokens	-	AdminRevokeTokensResponse: {user_id, revoked_count}
 3.4 Admin Roles & Permissions (/api/v1/admins/roles, /api/v1/admins/permissions, require_admin)
 Method	Path	Request / Query	Response Schema & 주요 필드
