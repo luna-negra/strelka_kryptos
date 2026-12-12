@@ -1,5 +1,4 @@
 # import modules
-from datetime import date
 from fastapi import Request
 from pydantic import ValidationError
 from strelka.authentications import (
@@ -16,6 +15,7 @@ from services.users import (
     verify_user_email,
 )
 from . import (
+    loading_scope,
     notify_error,
     notify_info,
     notify_success,
@@ -77,30 +77,9 @@ def signup_page(request: Request, mode: str = "", email: str = ""):
                             match_label.text = t("auth.password_mismatch_live", request=request)
                             match_label.classes(replace="text-xs text-red-600 mb-3")
 
-                    with ui.row().classes("w-full gap-2 mb-3"):
-                        firstname_input = ui.input(t("auth.firstname_input", request=request)).props(
-                            "outlined"
-                        ).classes("flex-1")
-                        lastname_input = ui.input(t("auth.lastname_input", request=request)).props(
-                            "outlined"
-                        ).classes("flex-1")
-
                     nickname_input = ui.input(t("fields.nickname", request=request)).props("outlined").classes(
                         "w-full mb-3"
                     )
-                    with ui.input(
-                        t("auth.birthdate_label", request=request),
-                        value="1990-01-01",
-                        placeholder="YYYY-MM-DD",
-                    ).props("outlined mask=####-##-##").classes("w-full mb-3") as birthdate_input:
-                        with ui.menu().props("no-parent-event") as date_menu:
-                            with ui.date(value="1990-01-01", mask="YYYY-MM-DD").bind_value(birthdate_input):
-                                with ui.row().classes("justify-end"):
-                                    ui.button(t("common.close", request=request), on_click=date_menu.close).props(
-                                        "flat dense no-caps"
-                                    )
-                        with birthdate_input.add_slot("append"):
-                            ui.icon("event").classes("cursor-pointer text-slate-500").on("click", date_menu.open)
 
                     error_label = ui.label("").classes("text-sm text-red-600 mb-3")
                     error_label.visible = False
@@ -115,21 +94,13 @@ def signup_page(request: Request, mode: str = "", email: str = ""):
                             return
 
                         try:
-                            raw_date = (birthdate_input.value or "").strip()
-                            parsed_birthdate = date.fromisoformat(raw_date) if raw_date else date(1970, 1, 1)
                             payload = UsersSchema(
                                 email=(email_input.value or "").strip(),
                                 password=pw_val,
-                                firstname=(firstname_input.value or "").strip(),
-                                lastname=(lastname_input.value or "").strip(),
                                 nickname=(nickname_input.value or "").strip(),
-                                birthdate=parsed_birthdate,
                             )
-                            result = await signup_user(payload)
-                        except ValueError:
-                            error_label.text = t("auth.birthdate_format_error", request=request)
-                            error_label.visible = True
-                            return
+                            with loading_scope(signup_btn):
+                                result = await signup_user(payload)
                         except (ValidationError, ServiceError) as exc:
                             msg = extract_error_message(
                                 exc,
@@ -166,14 +137,11 @@ def signup_page(request: Request, mode: str = "", email: str = ""):
                         email_input,
                         password_input,
                         password_confirm_input,
-                        firstname_input,
-                        lastname_input,
                         nickname_input,
-                        birthdate_input,
                     ):
                         inp.on("keydown.enter", handle_signup)
 
-                    ui.button(t("auth.signup_submit", request=request), on_click=handle_signup).props(
+                    signup_btn = ui.button(t("auth.signup_submit", request=request), on_click=handle_signup).props(
                         "color=primary no-caps"
                     ).classes("w-full py-2 mb-3")
                     with ui.row().classes("w-full justify-between text-xs text-slate-500"):

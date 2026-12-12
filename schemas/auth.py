@@ -16,6 +16,14 @@ from strelka.authentications import (
     SignupRequestWithUsername,
     SignupResponse,
     TokenResponse,
+    TwoFactorChallengeResponse,
+    TwoFactorConfirmRequest,
+    TwoFactorDisableRequest,
+    TwoFactorResetConfirmRequest,
+    TwoFactorResetRequest,
+    TwoFactorSetupRequest,
+    TwoFactorSetupResponse,
+    TwoFactorVerifyRequest,
     VerificationActionResponse,
 )
 
@@ -37,5 +45,13 @@ __all__ = [
     "SignupRequestWithUsername",
     "SignupResponse",
     "TokenResponse",
+    "TwoFactorChallengeResponse",
+    "TwoFactorConfirmRequest",
+    "TwoFactorDisableRequest",
+    "TwoFactorResetConfirmRequest",
+    "TwoFactorResetRequest",
+    "TwoFactorSetupRequest",
+    "TwoFactorSetupResponse",
+    "TwoFactorVerifyRequest",
     "VerificationActionResponse",
 ]

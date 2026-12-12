@@ -1,6 +1,7 @@
 # import modules
 from fastapi import Request
 from pydantic import ValidationError
+from strelka.authentications import is_two_factor_enabled
 from strelka.exceptions import ServiceError
 from schemas.admin_users import (
     AdminUpdatePermissionsRequest,
@@ -12,6 +13,7 @@ from schemas.admin_users import (
 from services.admin_users import (
     bulk_action_users,
     delete_user,
+    disable_user_two_factor,
     get_user_detail,
     get_user_kpis,
     list_users,
@@ -91,26 +93,31 @@ async def admin_users_page(request: Request, status: str = "all"):
                     "color=primary no-caps"
                 )
 
+        two_factor_app_enabled = is_two_factor_enabled()
+        table_include = [
+            "email",
+            "nickname",
+            "role",
+            "permissions",
+            "is_active",
+            "is_deleted",
+            *(["two_factor_enabled"] if two_factor_app_enabled else []),
+            "failed_access",
+            "created_at",
+        ]
         # Auto-generate table columns from schema metadata + i18n language pack
         columns = build_table_columns(
             AdminUserResponse,
-            include=[
-                "email",
-                "nickname",
-                "role",
-                "permissions",
-                "is_active",
-                "is_deleted",
-                "failed_access",
-                "created_at",
-            ],
+            include=table_include,
             align_map={
                 "is_active": "center",
                 "is_deleted": "center",
+                "two_factor_enabled": "center",
                 "failed_access": "center",
             },
             field_overrides={
                 "permissions": "permissions_text",
+                "two_factor_enabled": "two_factor_text",
                 "failed_access": "failed_access_text",
                 "created_at": "created_at_text",
             },
@@ -121,6 +128,8 @@ async def admin_users_page(request: Request, status: str = "all"):
         inactive_opt_label = t("admin_users.inactive_opt", request=request)
         normal_opt_label = t("admin_users.normal_opt", request=request)
         deleted_opt_label = t("admin_users.deleted_opt", request=request)
+        two_factor_on_label = t("admin_users.two_factor_on", request=request)
+        two_factor_off_label = t("admin_users.two_factor_off", request=request)
 
         with ui.card().classes("w-full p-4 bg-white border border-slate-200 shadow-sm"):
             with ui.row().classes("w-full items-center justify-between gap-3 flex-wrap mb-2"):
@@ -331,6 +340,7 @@ async def admin_users_page(request: Request, status: str = "all"):
                     "permissions_text": ", ".join(item.permissions) if item.permissions else "-",
                     "is_active": bool(item.is_active),
                     "is_deleted": bool(item.is_deleted),
+                    "two_factor_text": two_factor_on_label if item.two_factor_enabled else two_factor_off_label,
                     "failed_access_text": f"{item.failed_access}/{item.max_fail}",
                     "created_at_text": item.created_at.strftime("%Y-%m-%d %H:%M"),
                 }
@@ -409,7 +419,9 @@ async def admin_users_page(request: Request, status: str = "all"):
                         f"{t('fields.is_active', request=request)}: "
                         f"{active_opt_label if target.is_active else inactive_opt_label} / "
                         f"{t('fields.is_deleted', request=request)}: "
-                        f"{deleted_opt_label if target.is_deleted else normal_opt_label}"
+                        f"{deleted_opt_label if target.is_deleted else normal_opt_label} / "
+                        f"{t('fields.two_factor_enabled', request=request)}: "
+                        f"{two_factor_on_label if target.two_factor_enabled else two_factor_off_label}"
                     ).classes("text-xs text-slate-500")
 
                 ui.separator().classes("mb-4")
@@ -482,10 +494,34 @@ async def admin_users_page(request: Request, status: str = "all"):
                         t("admin_users.force_signout_done", request=request, count=res.revoked_count)
                     )
 
-                with ui.row().classes("w-full justify-between items-center mt-5 gap-2 flex-wrap"):
-                    ui.button(t("admin_users.force_signout", request=request), on_click=handle_force_signout).props(
-                        "outline color=orange no-caps"
+                async def handle_force_disable_2fa():
+                    confirmed = await confirm_dialog(
+                        t("admin_users.force_disable_2fa", request=request),
+                        t("admin_users.force_disable_2fa_msg", request=request, email=target.email),
+                        confirm_label=t("admin_users.force_disable_2fa", request=request),
+                        confirm_color="negative",
                     )
+                    if not confirmed:
+                        return
+                    try:
+                        await disable_user_two_factor(target.id, admin_id=admin_id)
+                    except ServiceError as exc:
+                        notify_error(exc, request=request)
+                        return
+                    notify_success(t("admin_users.force_disable_2fa_done", request=request))
+                    dialog.close()
+                    await load_users()
+
+                with ui.row().classes("w-full justify-between items-center mt-5 gap-2 flex-wrap"):
+                    with ui.row().classes("gap-2 flex-wrap"):
+                        ui.button(t("admin_users.force_signout", request=request), on_click=handle_force_signout).props(
+                            "outline color=orange no-caps"
+                        )
+                        if target.two_factor_enabled:
+                            ui.button(
+                                t("admin_users.force_disable_2fa", request=request),
+                                on_click=handle_force_disable_2fa,
+                            ).props("outline color=negative no-caps")
                     with ui.row().classes("gap-2"):
                         ui.button(t("common.close", request=request), on_click=dialog.close).props(
                             "flat color=grey-7 no-caps"

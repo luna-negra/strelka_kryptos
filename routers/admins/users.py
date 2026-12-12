@@ -15,6 +15,7 @@ from schemas.admin_users import (
 from services.admin_users import (
     bulk_action_users as bulk_action_users_service,
     delete_user as delete_user_service,
+    disable_user_two_factor as disable_user_two_factor_service,
     get_user_detail as get_user_detail_service,
     get_user_kpis as get_user_kpis_service,
     list_users as list_users_service,
@@ -30,7 +31,7 @@ router = APIRouter(tags=["admin-users"])
 
 @router.get("", response_model=AdminUserListResponse, summary="회원 목록 조회")
 async def list_users(
-    search: str | None = Query(default=None, description="Filter by email, nickname, firstname, or lastname"),
+    search: str | None = Query(default=None, description="Filter by email or nickname"),
     role: str | None = Query(default=None),
     is_active: bool | None = Query(default=None),
     is_deleted: bool | None = Query(default=None),
@@ -133,3 +134,16 @@ async def revoke_user_tokens(
     current_admin: StrelkaAuthUsers = Depends(require_admin),
 ):
     return await revoke_user_tokens_service(user_id, admin_id=current_admin.id)
+
+
+@router.post(
+    "/{user_id}/disable-2fa",
+    response_model=AdminUserResponse,
+    summary="관리자 2단계 인증(2FA) 강제 해제",
+    description="2FA 분실 등 사유로 로그인이 불가한 사용자의 2단계 인증을 강제 해제(시크릿 초기화)하고 모든 활성 토큰/세션을 폐기합니다.",
+)
+async def disable_user_two_factor(
+    user_id: str,
+    current_admin: StrelkaAuthUsers = Depends(require_admin),
+):
+    return await disable_user_two_factor_service(user_id, admin_id=current_admin.id)

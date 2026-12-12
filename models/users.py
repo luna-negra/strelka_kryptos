@@ -2,16 +2,14 @@
 from strelka.databases.models.rdbms.commons import (CreatedAtMixin,
                                                      IdxULIDMixin,
                                                      IsDeletedMixin)
-from strelka.databases.models.rdbms.users import (BirthDateMixin,
-                                                   EmailMixin,
+from strelka.databases.models.rdbms.users import (EmailMixin,
                                                    FailedAccessMixin,
-                                                   FirstNameMixin,
                                                    LastAccessAtMixin,
-                                                   LastNameMixin,
                                                    NicknameMixin,
                                                    PasswordMixin,
                                                    PermissionMixin,
-                                                   RoleMixin)
+                                                   RoleMixin,
+                                                   TwoFactorMixin)
 from . import (Annotated,
                Indexed,
                Field,
@@ -22,17 +20,16 @@ from . import (Annotated,
                UUID,
                date)
 
+
 class Users(IdxULIDMixin,
             EmailMixin,
             PasswordMixin,
-            FirstNameMixin,
-            LastNameMixin,
             NicknameMixin,
-            BirthDateMixin,
             RoleMixin,
             PermissionMixin,
             FailedAccessMixin,
             LastAccessAtMixin,
+            TwoFactorMixin,
             CreatedAtMixin,
             IsDeletedMixin,
             SQLAlchemyBase):

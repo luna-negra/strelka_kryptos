@@ -10,6 +10,10 @@ from strelka.authentications import (
     PasswordResetRequest,
     ResendVerificationRequest,
     SignupResponse,
+    TwoFactorConfirmRequest,
+    TwoFactorDisableRequest,
+    TwoFactorSetupRequest,
+    TwoFactorSetupResponse,
     VerificationActionResponse,
     require_authenticated,
 )
@@ -26,10 +30,13 @@ from services.users import (
     change_password as change_password_service,
     confirm_account_recovery as confirm_account_recovery_service,
     confirm_password_reset as confirm_password_reset_service,
+    confirm_two_factor as confirm_two_factor_service,
+    disable_two_factor as disable_two_factor_service,
     get_my_profile as get_my_profile_service,
     request_account_recovery as request_account_recovery_service,
     request_password_reset as request_password_reset_service,
     resend_verification_email as resend_verification_email_service,
+    setup_two_factor as setup_two_factor_service,
     signup_user as signup_user_service,
     update_my_profile as update_my_profile_service,
     verify_user_email as verify_user_email_service,
@@ -125,3 +132,42 @@ async def request_account_recovery(request: Request, payload: AccountRecoveryReq
 @router.post("/recover/confirm", response_model=ActionStatusResponse)
 async def confirm_account_recovery(payload: AccountRecoveryConfirmRequest):
     return await confirm_account_recovery_service(payload)
+
+
+@router.post("/2fa/setup", response_model=TwoFactorSetupResponse)
+async def setup_two_factor(
+    request: Request,
+    payload: TwoFactorSetupRequest,
+    current_user: StrelkaAuthUsers = Depends(require_authenticated),
+):
+    try:
+        return await setup_two_factor_service(current_user.id, payload)
+    except ForbiddenError as exc:
+        if exc.code == "ACCOUNT_LOCKED":
+            _clear_session_cookie(request)
+        raise
+
+
+@router.post("/2fa/confirm", response_model=UserProfileResponse)
+async def confirm_two_factor(
+    payload: TwoFactorConfirmRequest,
+    current_user: StrelkaAuthUsers = Depends(require_authenticated),
+):
+    return await confirm_two_factor_service(current_user.id, payload)
+
+
+@router.post("/2fa/disable", response_model=ActionStatusResponse)
+async def disable_two_factor(
+    request: Request,
+    payload: TwoFactorDisableRequest,
+    current_user: StrelkaAuthUsers = Depends(require_authenticated),
+):
+    try:
+        response = await disable_two_factor_service(current_user.id, payload)
+    except ForbiddenError as exc:
+        if exc.code == "ACCOUNT_LOCKED":
+            _clear_session_cookie(request)
+        raise
+
+    _clear_session_cookie(request)
+    return response

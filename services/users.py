@@ -3,14 +3,18 @@ __all__ = [
     "change_password",
     "confirm_account_recovery",
     "confirm_password_reset",
+    "confirm_two_factor",
+    "disable_two_factor",
     "get_authenticated_db_user",
     "get_my_profile",
     "password_reset_service",
     "request_account_recovery",
     "request_password_reset",
     "resend_verification_email",
+    "setup_two_factor",
     "signup_user",
     "to_user_profile",
+    "two_factor_setup_service",
     "update_my_profile",
     "verification_service",
     "verify_user_email",
@@ -32,9 +36,15 @@ from strelka.authentications import (
     PasswordResetService,
     ResendVerificationRequest,
     SignupResponse,
+    TwoFactorConfirmRequest,
+    TwoFactorDisableRequest,
+    TwoFactorSetupRequest,
+    TwoFactorSetupResponse,
+    TwoFactorSetupService,
     VerificationActionResponse,
     hash_password,
     is_email_verification_required,
+    is_two_factor_enabled,
     verify_password,
 )
 from strelka.exceptions import (
@@ -55,7 +65,7 @@ from schemas.users import (
     UsersSchema,
 )
 from . import get_storage_db
-from .auth import auth_service
+from .auth import auth_service, two_factor_challenge_service, two_factor_reset_service
 from .rbac import get_role_default_permissions
 
 AUTH_LOGGER = Logger.loggers.get("auth")
@@ -63,6 +73,7 @@ AUTH_LOGGER = Logger.loggers.get("auth")
 verification_service = EmailVerificationService()
 password_reset_service = PasswordResetService()
 account_recovery_service = AccountRecoveryService()
+two_factor_setup_service = TwoFactorSetupService()
 
 
 def to_user_profile(user: Users) -> UserProfileResponse:
@@ -71,13 +82,12 @@ def to_user_profile(user: Users) -> UserProfileResponse:
     return UserProfileResponse(
         id=str(user.id),
         email=user.email,
-        firstname=user.firstname,
-        lastname=user.lastname,
         nickname=user.nickname,
-        birthdate=user.birthdate,
         role=str(getattr(user, "role", None) or "user"),
         permissions=permissions,
         is_active=bool(getattr(user, "is_active", True)),
+        two_factor_enabled=bool(getattr(user, "two_factor_enabled", False)),
+        two_factor_enabled_at=getattr(user, "two_factor_enabled_at", None),
         last_access_dt=getattr(user, "last_access_dt", None),
         created_at=user.created_at,
     )
@@ -125,8 +135,6 @@ async def signup_user(payload: UsersSchema) -> SignupResponse:
 
         data = payload.model_dump()
         data["email"] = normalized_email
-        data["firstname"] = data["firstname"].strip().lower()
-        data["lastname"] = data["lastname"].strip().lower()
         data["nickname"] = normalized_nickname
         data["password"] = hash_password(payload.password)
         data["role"] = "user"
@@ -243,12 +251,6 @@ async def update_my_profile(user_id: str, payload: UserProfileUpdateRequest) -> 
     raw_updates = payload.model_dump(exclude_unset=True)
     updates: dict = {}
 
-    if "firstname" in raw_updates and raw_updates["firstname"] is not None:
-        updates["firstname"] = raw_updates["firstname"].strip().lower()
-    if "lastname" in raw_updates and raw_updates["lastname"] is not None:
-        updates["lastname"] = raw_updates["lastname"].strip().lower()
-    if "birthdate" in raw_updates and raw_updates["birthdate"] is not None:
-        updates["birthdate"] = raw_updates["birthdate"]
     if "nickname" in raw_updates and raw_updates["nickname"] is not None:
         normalized_nickname = raw_updates["nickname"].strip()
         if normalized_nickname != user.nickname:
@@ -595,4 +597,125 @@ async def confirm_account_recovery(payload: AccountRecoveryConfirmRequest) -> Ac
     return ActionStatusResponse(
         success=True,
         message="Account has been recovered with a new password. Please sign in.",
+    )
+
+
+async def setup_two_factor(user_id: str, payload: TwoFactorSetupRequest) -> TwoFactorSetupResponse:
+    if not is_two_factor_enabled():
+        raise BadRequestError(
+            "Two-factor authentication is disabled for this application.",
+            code="TWO_FACTOR_DISABLED",
+        )
+
+    storage_db = get_storage_db()
+    user = await get_authenticated_db_user(storage_db, user_id)
+
+    if not verify_password(payload.password, user.password):
+        await _handle_wrong_password(
+            storage_db=storage_db,
+            user=user,
+            error_detail="Password is incorrect.",
+        )
+
+    if getattr(user, "two_factor_enabled", False):
+        raise BadRequestError(
+            "Two-factor authentication is already enabled for this account.",
+            code="TWO_FACTOR_ALREADY_ENABLED",
+        )
+
+    setup_data = await two_factor_setup_service.begin_setup(
+        user_id=str(user.id),
+        account_name=user.email,
+    )
+    return TwoFactorSetupResponse(**setup_data)
+
+
+async def confirm_two_factor(user_id: str, payload: TwoFactorConfirmRequest) -> UserProfileResponse:
+    if not is_two_factor_enabled():
+        raise BadRequestError(
+            "Two-factor authentication is disabled for this application.",
+            code="TWO_FACTOR_DISABLED",
+        )
+
+    storage_db = get_storage_db()
+    user = await get_authenticated_db_user(storage_db, user_id)
+
+    if getattr(user, "two_factor_enabled", False):
+        raise BadRequestError(
+            "Two-factor authentication is already enabled for this account.",
+            code="TWO_FACTOR_ALREADY_ENABLED",
+        )
+
+    encrypted_secret = await two_factor_setup_service.confirm_setup(str(user.id), payload.code)
+
+    if hasattr(user, "enable_two_factor"):
+        user.enable_two_factor(encrypted_secret)
+    else:
+        user.two_factor_enabled = True
+        user.two_factor_secret = encrypted_secret
+
+    await storage_db.update(
+        update(Users)
+        .where(Users.id == user.id)
+        .values(
+            two_factor_enabled=bool(getattr(user, "two_factor_enabled", True)),
+            two_factor_secret=getattr(user, "two_factor_secret", encrypted_secret),
+            two_factor_enabled_at=getattr(user, "two_factor_enabled_at", None),
+        )
+    )
+
+    if AUTH_LOGGER:
+        AUTH_LOGGER.info(f"2FA enabled for user '{user.id}'")
+
+    return to_user_profile(user)
+
+
+async def disable_two_factor(user_id: str, payload: TwoFactorDisableRequest) -> ActionStatusResponse:
+    storage_db = get_storage_db()
+    user = await get_authenticated_db_user(storage_db, user_id)
+
+    if not verify_password(payload.password, user.password):
+        await _handle_wrong_password(
+            storage_db=storage_db,
+            user=user,
+            error_detail="Password is incorrect.",
+        )
+
+    await two_factor_challenge_service.verify_user_totp(user, payload.code)
+
+    if hasattr(user, "disable_two_factor"):
+        user.disable_two_factor()
+    else:
+        user.two_factor_enabled = False
+        user.two_factor_secret = None
+        user.two_factor_enabled_at = None
+
+    await storage_db.update(
+        update(Users)
+        .where(Users.id == user.id)
+        .values(
+            two_factor_enabled=False,
+            two_factor_secret=None,
+            two_factor_enabled_at=None,
+        )
+    )
+
+    await auth_service.revoke_all_for_user(str(user.id))
+
+    try:
+        await two_factor_reset_service.send_disabled_notice(
+            email=user.email,
+            recipient_name=getattr(user, "nickname", None),
+            reason="self_service",
+        )
+    except Exception as exc:
+        if AUTH_LOGGER:
+            AUTH_LOGGER.warning(f"failed to send 2FA disabled notice to '{user.email}': {exc}")
+
+    if AUTH_LOGGER:
+        AUTH_LOGGER.info(f"2FA disabled and tokens/sessions revoked for user '{user.id}'")
+
+    return ActionStatusResponse(
+        success=True,
+        message="Two-factor authentication has been disabled. Please sign in again.",
     )

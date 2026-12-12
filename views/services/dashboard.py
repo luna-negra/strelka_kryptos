@@ -1,5 +1,6 @@
 # import modules
 from fastapi import Request
+from strelka.authentications import is_two_factor_enabled
 from strelka.exceptions import ServiceError, ServiceUnavailableError
 from strelka.loggers import Logger
 from strelka.views import extract_error_message
@@ -102,6 +103,13 @@ async def service_dashboard_page(request: Request):
                             profile.last_access_dt.strftime("%Y-%m-%d %H:%M") if profile.last_access_dt else "-"
                         )
                         ui.label(f"{t('fields.last_access_dt', request=request)}: {last_access}")
+                        if is_two_factor_enabled():
+                            tfa_text = (
+                                t("profile.two_factor_status_on", request=request)
+                                if profile.two_factor_enabled
+                                else t("profile.two_factor_status_off", request=request)
+                            )
+                            ui.label(f"{t('fields.two_factor_enabled', request=request)}: {tfa_text}")
 
                     ui.separator().classes("my-4")
                     ui.label(t("dashboard.permissions_label", request=request)).classes(

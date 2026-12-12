@@ -1,6 +1,7 @@
 __all__ = [
     "bulk_action_users",
     "delete_user",
+    "disable_user_two_factor",
     "get_target_user",
     "get_user_detail",
     "get_user_kpis",
@@ -33,7 +34,7 @@ from schemas.admin_users import (
     AdminUserResponse,
 )
 from . import get_storage_db
-from .auth import auth_service
+from .auth import auth_service, two_factor_reset_service
 from .rbac import role_exists, validate_permission_codes
 
 AUTH_LOGGER = Logger.loggers.get("auth")
@@ -45,13 +46,12 @@ def to_admin_user_response(user: Users) -> AdminUserResponse:
     return AdminUserResponse(
         id=str(user.id),
         email=user.email,
-        firstname=user.firstname,
-        lastname=user.lastname,
         nickname=user.nickname,
-        birthdate=user.birthdate,
         role=str(getattr(user, "role", None) or "user"),
         permissions=permissions,
         is_active=bool(getattr(user, "is_active", True)),
+        two_factor_enabled=bool(getattr(user, "two_factor_enabled", False)),
+        two_factor_enabled_at=getattr(user, "two_factor_enabled_at", None),
         last_access_dt=getattr(user, "last_access_dt", None),
         created_at=user.created_at,
         failed_access=int(getattr(user, "failed_access", 0)),
@@ -89,8 +89,6 @@ async def list_users(
             or_(
                 Users.email.ilike(pattern),
                 Users.nickname.ilike(pattern),
-                Users.firstname.ilike(pattern),
-                Users.lastname.ilike(pattern),
             )
         )
     if role is not None and role.strip():
@@ -362,6 +360,55 @@ async def revoke_user_tokens(
         user_id=str(user.id),
         revoked_count=revoked_count,
     )
+
+
+async def disable_user_two_factor(
+    user_id: str,
+    *,
+    admin_id: str,
+) -> AdminUserResponse:
+    storage_db = get_storage_db()
+    user = await get_target_user(storage_db, user_id)
+
+    if not getattr(user, "two_factor_enabled", False):
+        raise BadRequestError(
+            "Two-factor authentication is not enabled for this user.",
+            code="TWO_FACTOR_NOT_ENABLED",
+        )
+
+    if hasattr(user, "disable_two_factor"):
+        user.disable_two_factor()
+    else:
+        user.two_factor_enabled = False
+        user.two_factor_secret = None
+        user.two_factor_enabled_at = None
+
+    await storage_db.update(
+        update(Users)
+        .where(Users.id == user.id)
+        .values(
+            two_factor_enabled=False,
+            two_factor_secret=None,
+            two_factor_enabled_at=None,
+        )
+    )
+
+    await auth_service.revoke_all_for_user(str(user.id))
+
+    try:
+        await two_factor_reset_service.send_disabled_notice(
+            email=user.email,
+            recipient_name=getattr(user, "nickname", None),
+            reason="admin",
+        )
+    except Exception as exc:
+        if AUTH_LOGGER:
+            AUTH_LOGGER.warning(f"failed to send admin 2FA disabled notice to '{user.email}': {exc}")
+
+    if AUTH_LOGGER:
+        AUTH_LOGGER.info(f"admin '{admin_id}' force-disabled 2FA for user '{user.id}'")
+
+    return to_admin_user_response(user)
 
 
 async def bulk_action_users(

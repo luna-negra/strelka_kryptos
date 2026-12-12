@@ -7,35 +7,73 @@ from strelka.authentications import (
 )
 from strelka.middlewares.authentication import StrelkaAuthUsers
 from schemas.auth import (
+    ActionStatusResponse,
     SessionSigninResponse,
     SigninRequestWithEmail,
     TokenResponse,
+    TwoFactorChallengeResponse,
+    TwoFactorResetConfirmRequest,
+    TwoFactorResetRequest,
+    TwoFactorVerifyRequest,
 )
 from services.auth import (
     auth_service,
+    confirm_two_factor_reset,
+    request_two_factor_reset,
     signin_for_session,
     signin_with_token,
     signout_all_devices,
     signout_credentials,
+    verify_two_factor_for_session,
+    verify_two_factor_for_token,
 )
 from . import APIRouter
 
 router = APIRouter(tags=["auth"])
 
 
-@router.post("/signin", response_model=TokenResponse)
+@router.post("/signin", response_model=TokenResponse | TwoFactorChallengeResponse)
 async def signin(payload: SigninRequestWithEmail):
     return await signin_with_token(payload.email, payload.password)
 
 
-@router.post("/session/signin", response_model=SessionSigninResponse)
+@router.post("/2fa/verify", response_model=TokenResponse)
+async def verify_2fa_token(payload: TwoFactorVerifyRequest):
+    return await verify_two_factor_for_token(payload)
+
+
+@router.post("/session/signin", response_model=SessionSigninResponse | TwoFactorChallengeResponse)
 async def session_signin(request: Request, payload: SigninRequestWithEmail):
     if "session" not in request.scope:
         raise RuntimeError("SessionMiddleware must be installed before calling session_signin.")
 
-    user_info, session_id = await signin_for_session(payload.email, payload.password)
+    result = await signin_for_session(payload.email, payload.password)
+    if isinstance(result, TwoFactorChallengeResponse):
+        return result
+
+    user_info, session_id = result
     request.session[auth_service.session_id_key] = session_id
     return SessionSigninResponse(authenticated=True, user=user_info)
+
+
+@router.post("/session/2fa/verify", response_model=SessionSigninResponse)
+async def verify_2fa_session(request: Request, payload: TwoFactorVerifyRequest):
+    if "session" not in request.scope:
+        raise RuntimeError("SessionMiddleware must be installed before calling verify_2fa_session.")
+
+    user_info, session_id = await verify_two_factor_for_session(payload)
+    request.session[auth_service.session_id_key] = session_id
+    return SessionSigninResponse(authenticated=True, user=user_info)
+
+
+@router.post("/2fa/reset/request", response_model=ActionStatusResponse)
+async def request_2fa_reset(request: Request, payload: TwoFactorResetRequest):
+    return await request_two_factor_reset(payload, base_url=str(request.base_url))
+
+
+@router.post("/2fa/reset/confirm", response_model=ActionStatusResponse)
+async def confirm_2fa_reset(payload: TwoFactorResetConfirmRequest):
+    return await confirm_two_factor_reset(payload)
 
 
 @router.post("/signout")
